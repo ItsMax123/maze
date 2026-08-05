@@ -5,7 +5,6 @@ impl SplitMix {
         Self(seed)
     }
 
-    #[must_use]
     pub const fn next(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9E3779B97F4A7C15);
 

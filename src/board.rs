@@ -17,7 +17,7 @@ pub trait Board: Sized {
 
     fn set(&mut self, position: Self::Position, tile: Self::Tile);
 
-    fn find(position: Self::Position, direction: Self::Directions, distance: usize) -> Option<Self::Position>;
+    fn offset(position: Self::Position, direction: Self::Directions, distance: usize) -> Option<Self::Position>;
 
     fn generate(&mut self, seed: u64) {
         let mut random = SplitMix::new(seed);
@@ -30,7 +30,7 @@ pub trait Board: Sized {
             loop {
                 let mut available_directions: Self::Directions = tile.walls();
                 for neighbour_direction in available_directions {
-                    if let Some(neighbour_position) = Self::find(position, neighbour_direction, 1) {
+                    if let Some(neighbour_position) = Self::offset(position, neighbour_direction, 1) {
                         if self.get(neighbour_position).is_empty() {
                             continue;
                         }
@@ -38,20 +38,21 @@ pub trait Board: Sized {
                     available_directions = available_directions.unset(neighbour_direction);
                 }
 
-                let direction = match available_directions.len() {
-                    0 => break,
-                    1 => {
+                if available_directions.is_empty() {
+                    break;
+                }
+
+                let direction = {
+                    if available_directions.is_cardinal() {
                         available_directions
-                    }
-                    _ => {
+                    } else {
                         tiles.push(position);
                         available_directions.random(random.next())
                     }
                 };
 
-                debug_assert!(direction.len() == 1);
                 self.set(position, tile.add_paths(direction));
-                position = Self::find(position, direction, 1).unwrap();
+                position = Self::offset(position, direction, 1).unwrap();
                 tile = self.get(position).add_paths(direction.opposite());
                 self.set(position, tile);
 
@@ -104,9 +105,9 @@ pub trait Board: Sized {
                 let mut position = node.position;
 
                 loop {
-                    debug_assert!(direction.len() == 1);
+                    debug_assert!(direction.is_cardinal());
 
-                    match Self::find(position, direction, 1) {
+                    match Self::offset(position, direction, 1) {
                         Some(p) => position = p,
                         None => break,
                     }

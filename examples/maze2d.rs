@@ -5,7 +5,7 @@ fn main() {
     let seed = SystemTime::now().duration_since(UNIX_EPOCH).expect("Time went backwards").as_secs();
     println!("Seed: {}", seed);
 
-    let mut board: Board2D<20, 10> = Board2D::new((0, 0), (19, 9));
+    let mut board: Board2D<32, 16> = Board2D::new((0, 0), (31, 15));
 
     board.generate(seed);
     println!("{}", board);
@@ -66,19 +66,12 @@ impl Tile for Tile2D {
     }
 }
 
-impl std::fmt::Display for Tile2D {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Paths: {:4} Solution: {:4}", self.paths(), self.solution())
-    }
-}
-
 
 
 #[derive(Copy, Clone, Eq, PartialEq, Ord, PartialOrd, Debug, Default)]
 struct Directions2D(u8);
 
 impl Directions2D {
-    pub const ALL: [Self; 4] = [Self::NORTH, Self::EAST, Self::SOUTH, Self::WEST];
     pub const NORTH: Self = Self(1 << 0);
     pub const SOUTH: Self = Self(1 << 1);
     pub const EAST: Self =  Self(1 << 2);
@@ -90,6 +83,14 @@ impl Directions2D {
 }
 
 impl Directions for Directions2D {
+    fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+
+    fn is_cardinal(self) -> bool {
+        self.0.is_power_of_two()
+    }
+
     fn len(self) -> u32 {
         self.0.count_ones()
     }
@@ -102,30 +103,9 @@ impl Directions for Directions2D {
         Self(((self.0 & 0b0101) << 1) | ((self.0 & 0b1010) >> 1))
     }
 
-    fn random(self, random: u64) -> Self {
-        let mut directions = [Self::default(); 4];
-        let mut length = 0;
-
-        for direction in Self::ALL {
-            if self.0 & direction.0 == direction.0 {
-                directions[length] = direction;
-                length += 1;
-            }
-        }
-
-        directions[random as usize % length]
-    }
-}
-
-impl std::fmt::Display for Directions2D {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let mut s = String::new();
-        if self.has(Directions2D::NORTH) { s.push('↑'); }
-        if self.has(Directions2D::SOUTH) { s.push('↓'); }
-        if self.has(Directions2D::EAST)  { s.push('→'); }
-        if self.has(Directions2D::WEST)  { s.push('←'); }
-
-        f.pad(&s)
+    fn random(mut self, random: u64) -> Self {
+        debug_assert!(self.0 != 0);
+        self.nth(random as usize % self.len() as usize).unwrap()
     }
 }
 
@@ -179,35 +159,22 @@ impl<const WIDTH: usize, const HEIGHT: usize> Board for Board2D<WIDTH, HEIGHT> {
         self.grid[position.0][position.1] = tile;
     }
 
-    fn find(position: Self::Position, direction: Self::Directions, distance: usize) -> Option<Self::Position> {
+    fn offset(position: Self::Position, direction: Self::Directions, distance: usize) -> Option<Self::Position> {
+        debug_assert!(direction.is_cardinal());
         match direction {
             Directions2D::NORTH => {
-                if position.1 < distance {
-                    None
-                } else {
-                    Some((position.0, position.1 - distance))
-                }
+                Some((position.0, position.1.checked_sub(distance)?))
             }
             Directions2D::SOUTH => {
-                if position.1.checked_add(distance)? >= HEIGHT {
-                    None
-                } else {
-                    Some((position.0, position.1 + distance))
-                }
+                let y = position.1.checked_add(distance)?;
+                (y < HEIGHT).then_some((position.0, y))
             }
             Directions2D::EAST => {
-                if position.0 >= WIDTH - distance {
-                    None
-                } else {
-                    Some((position.0 + distance, position.1))
-                }
+                let x = position.0.checked_add(distance)?;
+                (x < WIDTH).then_some((x, position.1))
             }
             Directions2D::WEST => {
-                if position.0 < distance {
-                    None
-                } else {
-                    Some((position.0 - distance, position.1))
-                }
+                Some((position.0.checked_sub(distance)?, position.1))
             }
             _ => unreachable!(),
         }
@@ -217,30 +184,17 @@ impl<const WIDTH: usize, const HEIGHT: usize> Board for Board2D<WIDTH, HEIGHT> {
 impl<const WIDTH: usize, const HEIGHT: usize> std::fmt::Display for Board2D<WIDTH, HEIGHT> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         for y in 0..HEIGHT {
-            let mut lines: [String; 3] = [String::new(), String::new(), String::new()];
+            let mut lines: [String; 2] = [String::new(), String::new()];
             for x in 0..WIDTH {
                 let tile = self.get((x, y));
 
                 if tile.is_empty() {
-                    lines[0].push_str("■ ■ ■ ");
-                    lines[1].push_str("■ ■ ■ ");
-                    lines[2].push_str("■ ■ ■ ");
+                    lines[0].push_str("    ");
+                    lines[1].push_str("    ");
                     continue;
                 }
 
-                lines[0].push_str(if tile.paths().has(Directions2D::NORTH) {
-                    "■ | ■ "
-                } else {
-                    "■ ■ ■ "
-                });
-
-                lines[1].push_str(if tile.paths().has(Directions2D::WEST) {
-                    "- "
-                } else {
-                    "■ "
-                });
-
-                lines[1].push(match tile.solution() {
+                lines[0].push(match tile.solution() {
                     Directions2D::NORTH => '↑',
                     Directions2D::SOUTH => '↓',
                     Directions2D::EAST => '→',
@@ -253,19 +207,19 @@ impl<const WIDTH: usize, const HEIGHT: usize> std::fmt::Display for Board2D<WIDT
                         } else {
                             '·'
                         }
-                    },
+                    }
                 });
 
-                lines[1].push_str(if tile.paths().has(Directions2D::EAST) {
-                    " - "
+                lines[0].push_str(if tile.paths().has(Directions2D::EAST) {
+                    "---"
                 } else {
-                    " ■ "
+                    "   "
                 });
 
-                lines[2].push_str(if tile.paths().has(Directions2D::SOUTH) {
-                    "■ | ■ "
+                lines[1].push_str(if tile.paths().has(Directions2D::SOUTH) {
+                    "|   "
                 } else {
-                    "■ ■ ■ "
+                    "    "
                 });
             }
             writeln!(f, "{}", lines.join("\n"))?;

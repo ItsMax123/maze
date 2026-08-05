@@ -92,6 +92,14 @@ impl Directions3D {
 }
 
 impl Directions for Directions3D {
+    fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+
+    fn is_cardinal(self) -> bool {
+        self.0.is_power_of_two()
+    }
+
     fn len(self) -> u32 {
         self.0.count_ones()
     }
@@ -183,7 +191,7 @@ impl<const WIDTH: usize, const HEIGHT: usize, const DEPTH: usize> Board for Boar
         self.grid[position.0][position.1][position.2] = tile;
     }
 
-    fn find(position: Self::Position, direction: Self::Directions, distance: usize) -> Option<Self::Position> {
+    fn offset(position: Self::Position, direction: Self::Directions, distance: usize) -> Option<Self::Position> {
         match direction {
             Directions3D::NORTH => {
                 if position.1 < distance {

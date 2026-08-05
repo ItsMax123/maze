@@ -1,8 +1,12 @@
 use std::fmt::Debug;
 
 pub trait Directions: Copy + Iterator<Item = Self> + Debug + Default {
-    fn len(self) -> u32;
+    fn is_empty(self) -> bool;
 
+    fn is_cardinal(self) -> bool;
+    
+    fn len(self) -> u32;
+    
     #[must_use]
     fn unset(self, direction: Self) -> Self;
 
